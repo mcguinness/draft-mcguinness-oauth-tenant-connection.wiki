@@ -1,8 +1,8 @@
 # FAQ
 
-Questions about the OAuth 2.0 Tenant Pairing drafts. The drafts are
+Questions about the Tenant Connection Authorization drafts. The drafts are
 normative; if this page and a draft differ, the draft is right. Read
-the [editor's copies](https://mcguinness.github.io/draft-mcguinness-tenant-pairing/).
+the [editor's copies](https://mcguinness.github.io/draft-mcguinness-oauth-tenant-connection/).
 
 * [What problem do the drafts solve?](#what-problem-do-the-drafts-solve)
 * [How does setup work?](#how-does-setup-work)
@@ -22,8 +22,8 @@ Acme's build platform no access to Payroll.
 
 | Draft | What to implement |
 | --- | --- |
-| [Tenant Pairing](https://github.com/mcguinness/draft-mcguinness-tenant-pairing/blob/main/draft-mcguinness-tenant-pairing.md) | The OAuth exchange and [initial sign-in](https://github.com/mcguinness/draft-mcguinness-tenant-pairing/blob/main/draft-mcguinness-tenant-pairing.md#initial-sign-in-signin) using SAML 2.0 or OpenID Connect (OIDC) |
-| [Workload Issuer Trust](https://github.com/mcguinness/draft-mcguinness-tenant-pairing/blob/main/draft-mcguinness-tenant-pairing-workload.md) | Register a workload issuer and check the source and recipient tenants on each grant |
+| [Tenant Connection Authorization](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md) | The OAuth exchange and [initial sign-in](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#initial-sign-in-signin) using SAML 2.0 or OpenID Connect (OIDC) |
+| [Workload Issuer Trust](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection-workload.md) | Register a workload issuer and check the source and recipient tenants on each grant |
 
 ## How does setup work?
 
@@ -42,9 +42,9 @@ Acme's build platform no access to Payroll.
 
 | Service | Proposed `type` | When the application installs |
 | --- | --- | --- |
-| SAML sign-in | `urn:ietf:params:oauth:tenant-pairing:saml` | After confirmation and a second GET |
-| OIDC sign-in | `urn:ietf:params:oauth:tenant-pairing:oidc` | During the first GET response or after confirmation and a second GET |
-| Workload trust | `urn:ietf:params:oauth:tenant-pairing:workload` | After confirmation and a second GET |
+| SAML sign-in | `urn:ietf:params:oauth:tenant-connection:saml` | After confirmation and a second GET |
+| OIDC sign-in | `urn:ietf:params:oauth:tenant-connection:oidc` | During the first GET response or after confirmation and a second GET |
+| Workload trust | `urn:ietf:params:oauth:tenant-connection:workload` | After confirmation and a second GET |
 
 The proposed URNs await registration in the
 [OAuth URI registry](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#uri)
@@ -86,14 +86,14 @@ a stricter rule than [WAG §6.3](https://datatracker.ietf.org/doc/html/draft-car
 
 ## What metadata and client registration does the example use?
 
-[The protocol overview](https://github.com/mcguinness/draft-mcguinness-tenant-pairing/blob/main/draft-mcguinness-tenant-pairing.md#protocol-overview-overview)
+[The protocol overview](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#protocol-overview-overview)
 shows the SAML sign-in request and configuration.
-[Appendix A](https://github.com/mcguinness/draft-mcguinness-tenant-pairing/blob/main/draft-mcguinness-tenant-pairing.md#example-of-saml-sign-in-setup-example)
+[Appendix A](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#example-of-saml-sign-in-setup-example)
 shows the HTTP requests and responses, including a client permission error.
 The authorization server metadata in
-[authorization-server-metadata.json](https://github.com/mcguinness/draft-mcguinness-tenant-pairing/blob/main/examples/authorization-server-metadata.json)
+[authorization-server-metadata.json](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/examples/authorization-server-metadata.json)
 and the client registration in
-[client-registration.json](https://github.com/mcguinness/draft-mcguinness-tenant-pairing/blob/main/examples/client-registration.json)
+[client-registration.json](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/examples/client-registration.json)
 supply the endpoints and client permissions for that exchange. The
 repository tests check both files against the drafts.
 
@@ -117,7 +117,7 @@ through partner onboarding.
 
 The repository's offline tests check the drafts' examples and model
 the authorization decisions; see
-[Checks](https://github.com/mcguinness/draft-mcguinness-tenant-pairing#checks).
+[Checks](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection#checks).
 Independent implementations still need to exercise the wire flows.
 The [interoperability cases](Interoperability-Cases) list the
 scenarios to run.
