@@ -7,6 +7,8 @@ the [editor's copies](https://mcguinness.github.io/draft-mcguinness-oauth-tenant
 * [What problem do the drafts solve?](#what-problem-do-the-drafts-solve)
 * [How does setup work?](#how-does-setup-work)
 * [Which services are defined, and when does the application install?](#which-services-are-defined-and-when-does-the-application-install)
+* [How do the providers use a connection after setup?](#how-do-the-providers-use-a-connection-after-setup)
+* [Why not client credentials or a refresh token?](#why-not-client-credentials-or-a-refresh-token)
 * [What is OIDC advance approval?](#what-is-oidc-advance-approval)
 * [Can a provider reuse evidence?](#can-a-provider-reuse-evidence)
 * [Why is sign-in in the core and workload trust separate?](#why-is-sign-in-in-the-core-and-workload-trust-separate)
@@ -35,26 +37,69 @@ Acme's build platform no access to Payroll.
    its configuration at this step.
 3. Send an authenticated GET for the configuration. Check `application`,
    `aud_tenant`, `issuer`, and `tenant` against the request and the
-   verified providers. Validate any service-specific fields before
-   installing.
+   verified providers. Validate any service-specific fields.
+4. Obtain the administrator's confirmation if the service needs it,
+   then install.
 
 ## Which services are defined, and when does the application install?
 
 | Service | Proposed `type` | When the application installs |
 | --- | --- | --- |
-| SAML sign-in | `urn:ietf:params:oauth:tenant-connection:saml` | After confirmation and a second GET |
-| OIDC sign-in | `urn:ietf:params:oauth:tenant-connection:oidc` | During the first GET response or after confirmation and a second GET |
+| SAML sign-in | `urn:ietf:params:oauth:tenant-connection:saml` | After confirmation |
+| OIDC sign-in | `urn:ietf:params:oauth:tenant-connection:oidc` | While handling the GET response, or after confirmation |
 | Workload trust | `urn:ietf:params:oauth:tenant-connection:workload` | After confirmation and a second GET |
+
+If the access token expires before the application installs, the
+application gets another one with a connection assertion and repeats
+the GET. Workload setup always repeats the GET after confirmation, so
+that the application does not install trust in an issuer the publisher
+has just withdrawn.
 
 The proposed URNs await registration in the
 [OAuth URI registry](https://www.iana.org/assignments/oauth-parameters/oauth-parameters.xhtml#uri)
 under [RFC 6755](https://www.rfc-editor.org/rfc/rfc6755.html#section-2).
 
+## How do the providers use a connection after setup?
+
+Either provider can get a new access token when it needs one, without
+an administrator. It signs a short-lived JWT for its own tenant, called
+a connection assertion, and redeems it at the other provider's
+authorization server with the `jwt-pop` grant type from
+[Key-Bound JWT Authorization Grants](https://datatracker.ietf.org/doc/draft-mcguinness-oauth-jwt-grant-pop/).
+See [Connection Assertions](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#connection-assertions-access).
+
+* **What it allows:** by default, reading the other provider's
+  configuration for that connection. A service definition can list more.
+* **What it cannot do:** create, change or restore a connection, or give
+  access to another service. Those need an administrator.
+* **Which way it works:** the application can always call the publisher.
+  The publisher can call the application only if the approved request
+  named the application's `authorization_server`. To read the
+  application's configuration, that server must also publish a
+  `tenant_configuration_endpoint`.
+* **When it stops:** disabling the connection at either provider makes
+  that provider reject assertions and invalidate the tokens it issued.
+
+In the assertion, `tenant` is the caller's tenant and `aud_tenant` is
+the other provider's. When Payroll calls, these are the reverse of the
+values in the setup request.
+
+## Why not client credentials or a refresh token?
+
+One client can serve many Payroll tenants. A client credentials request
+identifies the client but not the tenant it is acting for. A connection assertion carries the tenant in a signed claim,
+and works the same way in both directions.
+
+A refresh token would have to be stored and protected for every
+connection. An assertion is signed when needed and expires within 300
+seconds.
+
 ## What is OIDC advance approval?
 
 Before PAR, Payroll's administrator approves
-the issuer, client ID, `sign_in_redirect_uri`, and both tenants. The
-publisher checks the sign-in redirect URI against the registration.
+the issuer, client ID, `sign_in_redirect_uri`, both tenants, and any
+`authorization_server`. The publisher checks the sign-in redirect URI
+against the registration.
 If Payroll approves in advance, the identity provider's administrator
 can sign in at Payroll and complete setup without permission to
 configure Payroll. In that case, Payroll installs while handling the
@@ -89,7 +134,8 @@ a stricter rule than [WAG §6.3](https://datatracker.ietf.org/doc/html/draft-car
 [The protocol overview](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#protocol-overview-overview)
 shows the SAML sign-in request and configuration.
 [Appendix A](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#example-of-saml-sign-in-setup-example)
-shows the HTTP requests and responses, including a client permission error.
+shows the HTTP requests and responses, including later access with a
+connection assertion and a client permission error.
 The authorization server metadata in
 [authorization-server-metadata.json](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/examples/authorization-server-metadata.json)
 and the client registration in

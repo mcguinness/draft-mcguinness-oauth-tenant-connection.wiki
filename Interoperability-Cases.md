@@ -36,6 +36,9 @@ The [FAQ](FAQ) explains the flow these cases exercise.
 | Unknown client, or a client not permitted for `aud_tenant` | Reject failed client authentication with `invalid_client`. Reject an authenticated client not permitted for `aud_tenant` with `invalid_authorization_details` at PAR. |
 | Payroll client registered for `P42` only, with no operator-wide designation, requests setup for `P43` | Expect `invalid_authorization_details` at PAR. |
 | An administrator suggests a per-tenant issuer | Verify the operator and the exact issuer assigned to the requested tenant independently of the browser before discovery. Reject another tenant path even when the host and returned metadata match the suggestion. |
+| Publisher metadata omits `jwt-pop` from `grant_types_supported` or `jkt` from `jwt_grant_cnf_methods_supported` | Stop before PAR. |
+| `aud_tenant` equals the client identifier, `tenant` equals the publisher's issuer, or an identifier contains a colon but is not a URI | Payroll stops before PAR. If Payroll sends the request anyway, expect `invalid_authorization_details`. |
+| The request names an `authorization_server` that Payroll has not designated for `P42` | The publisher does not approve the connection. Test an off-origin server confirmed through an independent customer contact. |
 | Discover an OpenID Provider with an issuer path | Try OIDC Discovery only after a 404. Stop on an issuer mismatch or missing capabilities. |
 
 ## Tenant verification and approval
@@ -60,8 +63,9 @@ The [FAQ](FAQ) explains the flow these cases exercise.
 | Withdraw authority before code redemption | Return `invalid_grant` and invalidate the code. A server outage during the check or commit returns 5xx. Restart either way. |
 | Change a pushed parameter in the browser or swap callback issuers | Reject without sending a code to the wrong endpoint. |
 | Deny approval or cancel at Payroll | No local installation at Payroll. Review any configuration already committed at the publisher. |
-| Lose the token response | Restart with fresh state and PKCE. After fresh approval the publisher returns the committed configuration. No code replay or duplicate configuration. |
-| Lose the configuration response | Repeat GET during the token lifetime. Reject expired or withdrawn grants. |
+| Lose the token response | Restart with fresh state and PKCE. After fresh approval the publisher returns the committed configuration. No code replay or duplicate configuration. Do not use a connection assertion to finish the setup. |
+| An active connection exists at the publisher only. An identical retry is rejected at the token endpoint and that response is lost | Payroll installs nothing, even though an assertion for the earlier connection would succeed. It starts a new authorization. |
+| Lose the configuration response | Repeat the GET during the token lifetime. After expiry, get another token with a connection assertion and obtain confirmation before installing. Under approval given in advance, start a new authorization instead. |
 | DPoP nonce challenge at PAR or the token endpoint | Retry with a new proof for the same key carrying the nonce and a fresh client assertion. The code stays usable. A reused client assertion is rejected as a replay. |
 | Present the setup token with the Bearer scheme | 401 with a DPoP challenge and no error code. |
 
@@ -107,13 +111,39 @@ The [FAQ](FAQ) explains the flow these cases exercise.
 
 | Scenario | Expected result |
 | --- | --- |
-| A profile returns only the four identity values without permitting immediate installation | Obtain confirmation and repeat the GET. |
-| Queue OIDC installation even briefly after the first GET | Obtain confirmation and repeat the GET with a new proof before installation. Under approval given in advance, install nothing. |
-| SAML or workload setup returns new values | Obtain confirmation and repeat the GET. Reject a changed result. |
-| Confirmation outlasts the token | The re-read fails. Obtain fresh approval. The publisher returns the committed configuration. |
-| Publisher withdraws the configuration while confirmation is pending | The re-read before installing fails. Install nothing. |
+| A profile returns only the four identity values without permitting immediate installation | Obtain confirmation. Repeat the GET if the token has expired or the profile requires it. |
+| Queue OIDC installation even briefly after the first GET | Obtain confirmation before installation. Repeat the GET if the token has expired. Under approval given in advance, install nothing. |
+| SAML setup returns new values | Obtain confirmation. Install without another GET while the token is valid. |
+| Workload setup returns new values | Obtain confirmation, then repeat the GET immediately before installation, even if the token is still valid. Reject a changed result. |
+| Confirmation outlasts the token | Get another token with a connection assertion and repeat the GET. Reject a changed result. If the assertion is rejected, start a new authorization. |
+| Publisher withdraws a workload registration while confirmation is pending | The GET before installation fails. Install nothing. |
+| Publisher withdraws a SAML route while confirmation is pending | If the token has expired, the assertion is rejected and Payroll installs nothing. Otherwise Payroll can install the route, but the identity provider refuses sign-in through it. |
 | Rotate a key or change a redirect URI | Accept verified rotation. A changed endpoint needs removal and a new setup. |
 | Disable SAML, remove its route and request OIDC for the same tenants | Require an explicit decision to lift the sign-in prohibition. The administrator can make that decision during setup. Ordinary approval alone fails. |
+
+## Connection assertions
+
+Use a connection that both providers have installed unless the case says
+otherwise.
+
+| Scenario | Expected result |
+| --- | --- |
+| Payroll signs an assertion for `P42` and reads the publisher's configuration | The publisher issues a DPoP-bound token for at most 300 seconds, with no refresh token. The GET returns the committed configuration. |
+| The publisher signs an assertion for `A17` and reads Payroll's configuration | If the approved request named an `authorization_server` that publishes a `tenant_configuration_endpoint`, Payroll returns exactly the configuration it installed. |
+| The approved request named no `authorization_server` | The publisher cannot call Payroll. Payroll can still call the publisher. |
+| The publisher calls before Payroll has installed the connection | Expect `invalid_grant`. |
+| SAML and workload connections are active for the same client, tenants, issuer and keys | An assertion signed for one gives no access to the other. |
+| Payroll copies `tenant` and `aud_tenant` unchanged from the setup request | Expect `invalid_grant`. The caller's own tenant belongs in `tenant` and `sub`. |
+| Change a claim, use another `typ`, or sign with a key not recorded for the connection | Expect `invalid_grant`. The response does not reveal which check failed. |
+| `iat` is in the future beyond clock skew, `exp` has passed, or `exp` is more than 300 seconds after `iat` | Expect `invalid_grant`. |
+| Redeem the same assertion twice | The second request returns `invalid_grant`. |
+| DPoP nonce challenge for an assertion | Retry with the same assertion and a new proof carrying the nonce. The challenge does not use up the assertion. |
+| Send a proof for a key other than the one in `cnf` | Expect `invalid_grant`. The legitimate caller can still redeem the assertion. |
+| Send `authorization_details`, `scope`, `client_id` or client authentication with the assertion | Expect `invalid_request`. |
+| Request a `resource` the service does not allow | Expect `invalid_target`. |
+| Present a connection assertion as a client assertion or workload grant, or another JWT as a connection assertion | Reject it. |
+| Disable the connection, or withdraw the client's permission for `P42` | The publisher rejects new assertions with `invalid_grant`. Disabling also invalidates tokens it already issued. |
+| The configuration read later differs from the installed one | Change nothing. A difference requires new authorization. |
 
 ## Workload registration and grant validation
 
