@@ -11,7 +11,9 @@ the [editor's copies](https://mcguinness.github.io/draft-mcguinness-oauth-tenant
 * [Why not client credentials or a refresh token?](#why-not-client-credentials-or-a-refresh-token)
 * [What is OIDC advance approval?](#what-is-oidc-advance-approval)
 * [Can a provider reuse evidence?](#can-a-provider-reuse-evidence)
-* [Why is sign-in in the core and workload trust separate?](#why-is-sign-in-in-the-core-and-workload-trust-separate)
+* [Which redirect URIs can OIDC sign-in use?](#which-redirect-uris-can-oidc-sign-in-use)
+* [What happens if a provider changes its metadata?](#what-happens-if-a-provider-changes-its-metadata)
+* [Why is SSO in the core and workload trust separate?](#why-is-sso-in-the-core-and-workload-trust-separate)
 * [What metadata and client registration does the example use?](#what-metadata-and-client-registration-does-the-example-use)
 * [How are the drafts tested?](#how-are-the-drafts-tested)
 
@@ -19,12 +21,12 @@ the [editor's copies](https://mcguinness.github.io/draft-mcguinness-oauth-tenant
 
 Acme wants employees from tenant `A17` at its identity provider to
 sign in to Payroll tenant `P42`. Both providers check that the tenants
-belong to Acme. Each approves one service. A sign-in approval gives
-Acme's build platform no access to Payroll.
+belong to Acme. Each approves one service. Approval of single sign-on
+(SSO) gives Acme's build platform no access to Payroll.
 
 | Draft | What to implement |
 | --- | --- |
-| [Tenant Connection Authorization](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md) | The OAuth exchange and [initial sign-in](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#initial-sign-in-signin) using SAML 2.0 or OpenID Connect (OIDC) |
+| [Tenant Connection Authorization](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md) | The OAuth exchange and [single sign-on](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#single-sign-on-sso) using SAML 2.0 or OpenID Connect (OIDC) |
 | [Workload Issuer Trust](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection-workload.md) | Register a workload issuer and check the source and recipient tenants on each grant |
 
 ## How does setup work?
@@ -45,8 +47,8 @@ Acme's build platform no access to Payroll.
 
 | Service | Proposed `type` | When the application installs |
 | --- | --- | --- |
-| SAML sign-in | `urn:ietf:params:oauth:tenant-connection:saml` | After confirmation |
-| OIDC sign-in | `urn:ietf:params:oauth:tenant-connection:oidc` | While handling the GET response, or after confirmation |
+| SSO using SAML | `urn:ietf:params:oauth:tenant-connection:saml` | After confirmation |
+| SSO using OIDC | `urn:ietf:params:oauth:tenant-connection:oidc` | While handling the GET response, or after confirmation |
 | Workload trust | `urn:ietf:params:oauth:tenant-connection:workload` | After confirmation and a second GET |
 
 If the access token expires before the application installs, the
@@ -96,31 +98,66 @@ seconds.
 
 ## What is OIDC advance approval?
 
-Before PAR, Payroll's administrator approves
-the issuer, client ID, `sign_in_redirect_uri`, both tenants, and any
-`authorization_server`. The publisher checks the sign-in redirect URI
-against the registration.
-If Payroll approves in advance, the identity provider's administrator
+Before PAR, Payroll's administrator approves the issuer, client ID,
+both tenants, and any `authorization_server`. If Payroll approves in advance, the identity provider's administrator
 can sign in at Payroll and complete setup without permission to
 configure Payroll. In that case, Payroll installs while handling the
 first GET response or installs nothing.
 
 ## Can a provider reuse evidence?
 
-Each provider can combine independent records
-within their verified scope. First contact covers only the same
-tenants, service, and purpose. Workload trust excludes first contact
-and requires authority for the specific tenant pair. Local policy
-can also require evidence of the assignment. Separate onboarding
-takes place outside this protocol.
+It depends on what the evidence shows.
 
-## Why is sign-in in the core and workload trust separate?
+| Evidence | What it shows | Reuse |
+| --- | --- | --- |
+| Ownership evidence, such as onboarding records or an independent directory that is authoritative for tenant ownership | Which customer owns a tenant | The services and purposes it was verified for, while it is valid |
+| Setup check, such as asking a customer contact | That these two tenants correspond, for one setup | The same four identity values, service and purpose only |
+
+Setup that relies on a setup check is called first contact. Workload
+trust does not allow it. Workload trust also requires authority for the
+specific tenant pair, and local policy can require evidence of the
+assignment.
+
+A customer contact cannot be an administrator who approves or completes
+the setup. That applies each time the check is used. If Lee confirmed the
+tenants for one attempt, the check cannot be reused for a later attempt
+in which Lee is the administrator.
+
+A contact check can take longer than the browser waits. The publisher
+can then deny the request with `access_denied`, finish the check, and
+reuse the result when an administrator starts again.
+
+## Which redirect URIs can OIDC sign-in use?
+
+Any redirect URI in the client's registration. The setup request does
+not limit which one sign-in uses, and the registration can change
+without a new setup. The same redirect URI can also serve setup, as long as the client
+tracks which transaction each response belongs to.
+
+Every registered redirect URI is therefore trusted for every tenant the
+client represents. A deployment that needs to separate them can use a
+different client for each tenant.
+
+SAML is stricter. The configuration lists the exact `acs_locations`, and
+the identity provider sends assertions nowhere else.
+
+## What happens if a provider changes its metadata?
+
+| Change | Result |
+| --- | --- |
+| Rotates a verified key | The connection continues |
+| Moves `jwks_uri` or an OAuth or OpenID Connect endpoint, for the same issuer | The connection continues. A URL outside the provider's origin needs independent verification |
+| Changes an issuer, entity identifier, SAML endpoint, tenant assignment or selector | Needs a new authorization |
+
+These rules apply once a connection exists. If an approved value other
+than a verified key changes during setup, setup stops.
+
+## Why is SSO in the core and workload trust separate?
 
 [FastFed Core §7.2](https://openid.net/specs/fastfed-core-1_0.html#section-7.2)
 provides a design precedent. The [OpenID Foundation closed the FastFed working group in 2025](https://openid.net/wg/fastfed/).
-The core includes initial sign-in because the same two providers can
-verify tenant correspondence and configure a route in one exchange.
-Each sign-in method is optional and has its own advertised type.
+The core includes SSO because the same two providers can verify tenant
+correspondence and configure SSO in one exchange. Each SSO method is optional and has its own advertised type.
 Migration and account continuity remain out of scope.
 
 The [WIMSE shared-issuer question](https://mailarchive.ietf.org/arch/msg/wimse/BZOqvedlzsc1tWx9kGMT3_TM4nc/)
@@ -132,8 +169,8 @@ a stricter rule than [WAG §6.3](https://datatracker.ietf.org/doc/html/draft-car
 ## What metadata and client registration does the example use?
 
 [The protocol overview](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#protocol-overview-overview)
-shows the SAML sign-in request and configuration.
-[Appendix A](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#example-of-saml-sign-in-setup-example)
+shows the request and configuration for SSO using SAML.
+[Appendix A](https://github.com/mcguinness/draft-mcguinness-oauth-tenant-connection/blob/main/draft-mcguinness-oauth-tenant-connection.md#example-of-single-sign-on-setup-using-saml-example)
 shows the HTTP requests and responses, including later access with a
 connection assertion and a client permission error.
 The authorization server metadata in
